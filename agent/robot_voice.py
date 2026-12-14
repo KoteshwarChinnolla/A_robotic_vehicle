@@ -9,6 +9,7 @@ from langgraph.prebuilt import ToolNode
 from langgraph.prebuilt import tools_condition
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_groq import ChatGroq
+from langchain_aws import ChatBedrockConverse
 from agent.tools import tools
 from langgraph.checkpoint.memory import MemorySaver
 from langchain_core.output_parsers import JsonOutputParser
@@ -20,7 +21,11 @@ from typing import List, Any, TypedDict, Annotated
 
 load_dotenv()
 os.environ["GROQ_API_KEY"]= os.getenv("GROQ_API_KEY")
+os.environ["AWS_ACCESS_KEY_ID"] = os.getenv("AWS_ACCESS_KEY_ID")
+os.environ["AWS_SECRET_ACCESS_KEY"] = os.getenv("AWS_SECRET_ACCESS_KEY")
 MODEL = os.getenv("GROQ_MODEL") or "llama-3.3-70b-versatile"
+
+
 
 class Ref(BaseModel):
     task: str = Field(description="Task given to travel")
@@ -55,7 +60,17 @@ class build_graph():
     def __init__(self):
 
         t=tools()
-        self.model=ChatGroq(model=MODEL)
+        # self.model=ChatGroq(model=MODEL)
+        self.model = ChatBedrockConverse(
+            model_id="openai.gpt-oss-safeguard-20b",
+            region_name="us-east-1",
+            # aws_access_key_id="",
+            # aws_secret_access_key=...,
+            # aws_session_token=...,
+            # temperature=...,
+            # max_tokens=...,
+            # other params...
+        )
         self.travel=t.travel
         self.speak=t.speak
         self.memory=MemorySaver()

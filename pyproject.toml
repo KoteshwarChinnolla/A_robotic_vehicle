@@ -1,0 +1,33 @@
+[project]
+name = "a-robotic-vehicle"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "koteshwar-nishwa-org", email = "koteshwarchinnolla.niswa@outlook.com" }
+]
+requires-python = ">=3.11"
+dependencies = [
+    "duckduckgo-search>=8.1.1",
+    "fastapi>=0.168.0",
+    "langchain>=0.3.30",
+    "langchain-aws>=0.2.35",
+    "langchain-community>=0.3.21",
+    "langchain-core>=0.3.86",
+    "langchain-groq>=0.3.8",
+    "langgraph>=1.0.1",
+    "markdown2>=2.5.6",
+    "matplotlib>=3.11.2",
+    "numpy==1.26.4",
+    "pillow>=13.0.0",
+    "pyserial>=3.5",
+    "python-dotenv>=1.2.4",
+    "uvicorn>=0.56.0",
+]
+
+[project.scripts]
+a-robotic-vehicle = "a_robotic_vehicle:main"
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14.0"]
+build-backend = "uv_build"

@@ -88,13 +88,11 @@ git clone https://github.com/KoteshwarChinnolla/A_robotic_vehicle
 ```
 > **Step 3**: " Create a .env file in the root directory and add your configuration details.
 ```python
-ARDUINO_PORT=""   # Specify the Arduino port if connected (optional)
-                 # Examples:
-                 # Windows: COM7
-                 # Linux: /dev/ttyUSB0
-
-GROQ_API_KEY=""   # Your Groq API key
-GROQ_MODEL=""     # Optional: default is llama-3.3-70b-versatile
+ARDUINO_PORT=""             # Specify the Arduino port if connected (optional)
+AWS_ACCESS_KEY_ID=""        # AWS credential
+AWS_SECRET_ACCESS_KEY=""    # AWS credential
+AWS_REGION="us-east-1"      # Region where the Bedrock model is available
+BEDROCK_MODEL_ID="openai.gpt-oss-safeguard-20b"
 ```
 
 You can leave ARDUINO_PORT empty if no Arduino is connected.
