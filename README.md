@@ -141,4 +141,5 @@ After a successful run:
 http://localhost:5000/ui/
 ```
 3. select an image
-4. Type or speak your thoughts to interact with the system
+4. Click a free map cell to set the destination, or type or speak your thoughts to interact with the system.
+5. To add an obstacle, select **Draw obstacles**, drag over the map, and release. The updated full map, current vehicle position, and destination are sent for replanning; the vehicle finishes its current command before following the new route. Use **Clear drawn obstacles** to restore the selected image's original map.

@@ -39,6 +39,11 @@
         </div>
     </div>
     <div class="out-put-test" id="out-put-test"></div>
+    <div class="map-controls" id="mapControls">
+        <button type="button" id="obstacleModeBtn" onclick="toggleObstacleMode()">Draw obstacles</button>
+        <button type="button" onclick="clearObstacles()">Clear drawn obstacles</button>
+        <span id="mapHint">Click a free cell to set the destination. Green marks current position; blue marks destination.</span>
+    </div>
     <div class="canvas">
     <canvas id="mazeCanvas" width="256" height="256"></canvas>
     </div>

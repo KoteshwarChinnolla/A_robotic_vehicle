@@ -79,6 +79,7 @@ canvas {
     align-items: center;
     /* height: 70vh; */
     border: 2px solid rgb(246, 246, 107);
+    touch-action: none;
 }
 /* .canvas {
     display: flex;
@@ -104,6 +105,23 @@ canvas {
     transform: scale(2); /* Adjust the scale factor as needed */
     transform-origin: top; /* Ensures scaling from the top-left corner */
     image-rendering: pixelated; /* Keeps pixels sharp if applicable */
+}
+
+.map-controls {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 20px auto 0;
+}
+
+.map-controls button {
+    margin: 0;
+}
+
+.map-controls span {
+    flex-basis: 100%;
 }
 
 /* Chat Container */

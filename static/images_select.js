@@ -1,5 +1,5 @@
-// const API = "http://127.0.0.1:5000/";
-const API ="http://localhost:5000/";
+const API = "http://127.0.0.1:5000/";
+// const API ="http://localhost:5000/";
 // const API = "http://192.168.6.136:5000/";
 
 const baseUrl = window.location.origin + "/";
@@ -12,12 +12,17 @@ const images = {
 };
 
 let maze = []; // Store maze globally
-const gridSize = 1;
+let baseMaze = [];
 const canvas = document.getElementById("mazeCanvas");
 const ctx = canvas ? canvas.getContext("2d") : null;
 let Thread_id = generateUniqueId();
-let lastPosition = { x: 5, y: 5 };
+let currentPosition = [5, 5];
+let destination = null;
 let path = [];
+let obstacleMode = false;
+let isPaintingObstacles = false;
+let routeGeneration = 0;
+let vehicleMovement = Promise.resolve();
 
 function expandInput() {
     document.querySelector(".chat-input").classList.add("expanded");
@@ -38,25 +43,15 @@ function speak(text) {
     }
 
     
-async function last_path() {
-    try {
-        const response = await fetch(API + "getLastPath");
-        const data = await response.json();
-        let last = data.lastPosition.split(" "); // Extract position
-        console.log("last_position:", last);
-        return last; // ✅ Now the function correctly returns the value
-    } catch (error) {
-        console.error("Error loading JSON:", error);
-    }
-}
-
 fetch(API + "getLastPath")
   .then(response => response.json())
   .then(data => {
-    lastPosition = data;
-    last=lastPosition.lastPosition.split(" ");
-
-    path.push(last); // Now it's updated correctly
+    const position = data.lastPosition.split(" ").map(Number);
+    if (position.length === 2 && position.every(Number.isFinite)) {
+        currentPosition = position;
+        path.push(currentPosition.slice());
+        if (maze.length) drawMaze(maze);
+    }
   })
   .catch(error => console.error("Error loading JSON:", error));
 
@@ -105,6 +100,7 @@ function proceed() {
     let chatInput_2 = document.getElementById("chatInput_2");
     let container = document.getElementById("container");
     container.style.display = "none";
+    document.getElementById("mapControls").style.display = "flex";
     chatInput_2.style.display = "none";
     outputDiv.style.display = "block";
     proceedBtn.style.display = "none";
@@ -123,7 +119,8 @@ function proceed() {
     .then(response => response.json())
     .then(data => {
         console.log(data);
-        maze = data.maze; // Store maze globally
+        baseMaze = data.maze.map(row => row.slice());
+        maze = data.maze.map(row => row.slice());
         drawMaze(maze);
     })
     .catch(error => {
@@ -138,53 +135,119 @@ function proceed() {
 }
 
 function drawMaze(maze) {
-    if (!ctx) return;;
+    if (!ctx || !maze.length || !maze[0].length) return;
     const rows = maze.length;
     const cols = maze[0].length;
-    console.log(rows, cols);
-
-    // Dynamically adjust gridSize
-    const gridSize = 256 / rows;  // Since it's 256x256, gridSize will be 2.8125
-
-    // Set canvas size dynamically
-    canvas.width = 256;
-    canvas.height = 256;
+    const cellWidth = canvas.width / cols;
+    const cellHeight = canvas.height / rows;
 
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
     for (let y = 0; y < rows; y++) {
         for (let x = 0; x < cols; x++) {
             ctx.fillStyle = maze[y][x] === 0 ? "black" : "white";
-            ctx.fillRect(x, y, gridSize, gridSize);
-            // ctx.strokeRect(x * gridSize, y * gridSize, gridSize, gridSize);
+            ctx.fillRect(x * cellWidth, y * cellHeight, cellWidth, cellHeight);
         }
     }
 
-    // Draw last position in red
-    ctx.fillStyle = "red";
+    drawPositionMarker(currentPosition, "green");
+    if (destination) drawPositionMarker(destination, "blue");
+}
+
+function drawPositionMarker(position, color) {
+    if (!ctx || !position) return;
+    const cols = maze[0].length;
+    const rows = maze.length;
+    const cellWidth = canvas.width / cols;
+    const cellHeight = canvas.height / rows;
+    ctx.fillStyle = color;
     ctx.beginPath();
-    ctx.arc(path[path.length - 1][0], path[path.length - 1][1], 3, 0, 2 * Math.PI);
+    ctx.arc(
+        (position[0] + 0.5) * cellWidth,
+        (position[1] + 0.5) * cellHeight,
+        Math.max(2, Math.min(cellWidth, cellHeight) * 1.5),
+        0,
+        2 * Math.PI
+    );
     ctx.fill();
 }
 
+function getGridCell(event) {
+    const bounds = canvas.getBoundingClientRect();
+    return {
+        x: Math.floor((event.clientX - bounds.left) * maze[0].length / bounds.width),
+        y: Math.floor((event.clientY - bounds.top) * maze.length / bounds.height)
+    };
+}
 
-canvas.addEventListener("click", function(event) {
-    if (!maze.length) return; // Ensure maze is loaded
-    const x = Math.floor(event.offsetX / gridSize);
-    const y = Math.floor(event.offsetY / gridSize);
-    console.log(maze[y][x]);
-    if (maze[y][x] === 1) {
-        ctx.fillStyle = "green";
-        ctx.fillRect(x * gridSize, y * gridSize, 3, 3);
-        path.push([x * gridSize, y * gridSize]);
-        console.log("here is the paths");
-        console.log(path);
-        if (path.length >= 1) {
-            findShortestPath(maze, path[path.length - 2], path[path.length - 1]);
+function toggleObstacleMode() {
+    obstacleMode = !obstacleMode;
+    const button = document.getElementById("obstacleModeBtn");
+    button.textContent = obstacleMode ? "Stop drawing obstacles" : "Draw obstacles";
+    document.getElementById("mapHint").textContent = obstacleMode
+        ? "Drag across the map to add obstacles. Release to replan."
+        : "Click a free cell to set the destination. Green marks current position; blue marks destination.";
+}
+
+function paintObstacle(event) {
+    const cell = getGridCell(event);
+    if (cell.x < 0 || cell.y < 0 || cell.x >= maze[0].length || cell.y >= maze.length) return;
+    const isCurrent = currentPosition[0] === cell.x && currentPosition[1] === cell.y;
+    const isDestination = destination && destination[0] === cell.x && destination[1] === cell.y;
+    if (isCurrent || isDestination || maze[cell.y][cell.x] === 0) return;
+
+    maze[cell.y][cell.x] = 0;
+    const cellWidth = canvas.width / maze[0].length;
+    const cellHeight = canvas.height / maze.length;
+    ctx.fillStyle = "black";
+    ctx.fillRect(cell.x * cellWidth, cell.y * cellHeight, cellWidth, cellHeight);
+    return true;
+}
+
+canvas.addEventListener("pointerdown", function(event) {
+    if (!maze.length) return;
+    event.preventDefault();
+    if (obstacleMode) {
+        isPaintingObstacles = true;
+        routeGeneration++;
+        canvas.setPointerCapture(event.pointerId);
+        paintObstacle(event);
+    } else {
+        const cell = getGridCell(event);
+        if (maze[cell.y] && maze[cell.y][cell.x] === 1) {
+            destination = [cell.x, cell.y];
+            path.push(destination.slice());
+            drawMaze(maze);
+            findShortestPath(maze, currentPosition, destination);
         }
-        lastPosition = { x, y };
-        }
-    });
+    }
+});
+
+canvas.addEventListener("pointermove", function(event) {
+    if (isPaintingObstacles) paintObstacle(event);
+});
+
+canvas.addEventListener("pointerup", function() {
+    if (!isPaintingObstacles) return;
+    isPaintingObstacles = false;
+    drawMaze(maze);
+    if (destination) findShortestPath(maze, currentPosition, destination);
+});
+
+canvas.addEventListener("pointercancel", function() {
+    if (!isPaintingObstacles) return;
+    isPaintingObstacles = false;
+    drawMaze(maze);
+    if (destination) findShortestPath(maze, currentPosition, destination);
+});
+
+function clearObstacles() {
+    if (!baseMaze.length) return;
+    routeGeneration++;
+    maze = baseMaze.map(row => row.slice());
+    drawMaze(maze);
+    if (destination) findShortestPath(maze, currentPosition, destination);
+}
 
     async function sendMessage(event) {
         if (event) event.preventDefault(); // Prevents page refresh if inside a form
@@ -285,12 +348,11 @@ canvas.addEventListener("click", function(event) {
                     await mid_text(data[i]);  // Ensure mid_text completes before moving forward
                 } else {  
                     console.log("Processing route:", data[i]);
-                    let last_location=await last_path();
-                    let start = last_location;
-                    let end = data[i].B.split(" ");
-                    console.log(start, end);
+                    const end = data[i].B.split(" ").map(Number);
+                    destination = end;
                     path.push(end);
-                    await findShortestPath(maze, start, end);  // Wait for pathfinding to complete
+                    drawMaze(maze);
+                    await findShortestPath(maze, currentPosition, destination);
                 }
             }
             console.log("All routes processed successfully!");
@@ -417,19 +479,30 @@ canvas.addEventListener("click", function(event) {
     
     
     async function findShortestPath(maze, start, end) {
+        const requestId = ++routeGeneration;
         try {
+            await vehicleMovement;
+            if (requestId !== routeGeneration) return;
             const response = await fetch(API + "a_star_algo", {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
                 },
-                body: JSON.stringify({ maze: maze, start: { x: start[1], y: start[0] }, end: { x: end[1], y: end[0] } })
+                body: JSON.stringify({
+                    maze: maze,
+                    start: { x: start[1], y: start[0] },
+                    end: { x: end[1], y: end[0] }
+                })
             });
     
+            if (!response.ok) throw new Error(`Route request failed: ${response.status}`);
             const data = await response.json();
-            console.log(data);
-    
-            await plotPath(data);  // Wait for plotting to complete before continuing
+            if (requestId !== routeGeneration) return;
+            if (!Array.isArray(data.path) || data.path.length === 0) {
+                updateText("No route found. Adjust the obstacles or destination.");
+                return;
+            }
+            await plotPath(data, requestId);
         } catch (error) {
             console.error("Error finding path:", error);
         }
@@ -441,10 +514,10 @@ canvas.addEventListener("click", function(event) {
         ctx.strokeStyle = "blue";
         ctx.lineWidth = 4;
     
-        // Draw line
+        // Draw route segment
         ctx.beginPath();
-        ctx.lineTo(fromX, fromY);
-        ctx.moveTo(toX, toY);
+        ctx.moveTo(fromX, fromY);
+        ctx.lineTo(toX, toY);
         ctx.stroke();
     
         // Draw arrowhead
@@ -458,25 +531,24 @@ canvas.addEventListener("click", function(event) {
     }
     
     
-    async function plotPath(path) {
-        console.log("here is the paths");
-        directions=path.directions;
-        path = path.path;
-        
-        console.log("here is the paths to plot");
-        console.log(directions);
-    
-        ctx.beginPath();
-        ctx.moveTo(path[0].x, path[0].y);
-    
-        for (let i = 1; i < path.length; i++) {
-            console.log(path[i][0], path[i][1]);
+    async function plotPath(route, requestId) {
+        const directions = route.directions;
+        const routePath = route.path;
+        for (let i = 1; i < routePath.length; i++) {
+            if (requestId !== routeGeneration) return;
             await delay(100); // Wait for 100ms before drawing the next line
-            drawArrow(ctx, path[i - 1][1], path[i - 1][0], path[i][1], path[i][0]);
-            moveVehicle(directions[i]);
+            if (requestId !== routeGeneration) return;
+            const direction = directions[i - 1];
+            if (typeof direction !== "string") {
+                throw new Error("Route response is missing a movement direction.");
+            }
+            drawArrow(ctx, routePath[i - 1][1], routePath[i - 1][0], routePath[i][1], routePath[i][0]);
+            vehicleMovement = moveVehicle(direction);
+            await vehicleMovement;
+            currentPosition = [routePath[i][1], routePath[i][0]];
+            drawPositionMarker(currentPosition, "green");
+            await save_last_path();
         }
-        save_last_path();
-        return true; // Ensure the function completes properly
     }
 
     async function moveVehicle(direction){
@@ -488,8 +560,10 @@ canvas.addEventListener("click", function(event) {
             body: JSON.stringify({direction:direction})
         });
 
+        if (!response.ok) throw new Error(`Vehicle command failed: ${response.status}`);
         const data = await response.json();
         console.log(data.message)
+        if (data.message !== "moving") throw new Error(data.message);
     }
     
     function delay(ms) {
@@ -497,13 +571,14 @@ canvas.addEventListener("click", function(event) {
     }
     
     async function save_last_path() {
-        fetch(API + "saveLastPath", {
+        const response = await fetch(API + "saveLastPath", {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
             },
-            body: JSON.stringify({ end: String(path[path.length - 1][0] + " " + path[path.length - 1][1]) })
+            body: JSON.stringify({ end: `${currentPosition[0]} ${currentPosition[1]}` })
         });
+        if (!response.ok) throw new Error(`Position update failed: ${response.status}`);
     }
 window.addEventListener("beforeunload", function(event) {
     save_last_path();
@@ -515,8 +590,8 @@ window.addEventListener("beforeunload", function(event) {
 
 function resetMaze() {
     path = [];
+    destination = null;
     localStorage.removeItem("lastPosition");
-    lastPosition = { x: 5, y: 5 };
     if (maze.length) drawMaze(maze); // Ensure maze is available
 }
 
